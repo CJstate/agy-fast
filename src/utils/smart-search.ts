@@ -43,8 +43,13 @@ export const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]
 export const buildSymbolRegexPattern = (sym: string): string =>
   `${/^[A-Za-z0-9_]/.test(sym) ? "\\b" : ""}${escapeRegExp(sym)}${/[A-Za-z0-9_]$/.test(sym) ? "\\b" : ""}`;
 export const isTestFilePath = (rel: string): boolean => TEST_PATH_RE.test(rel);
+const C_PREPROCESSOR_LINE_RE =
+  /^#\s*(?:include|include_next|define|undef|if|ifdef|ifndef|elif|else|endif|pragma|error|warning|line)\b/;
 export const isCommentLine = (t: string): boolean =>
-  t.startsWith("//") || t.startsWith("/*") || t.startsWith("*") || t.startsWith("#");
+  t.startsWith("//") ||
+  t.startsWith("/*") ||
+  t.startsWith("*") ||
+  (t.startsWith("#") && !C_PREPROCESSOR_LINE_RE.test(t));
 
 async function runWithConcurrency<T>(
   items: readonly T[],
@@ -70,6 +75,7 @@ export function createSymbolClassifier(symbol: string, caseSensitive = true): (r
   const mod = "(?:public|private|protected|internal|static|final|abstract|sealed|partial|readonly|virtual|override|async|synchronized|inline|constexpr|explicit|extern|friend|get|set)";
   const impExpRe = new RegExp(`^(?:import\\b|export\\s+(?:type\\s+)?\\{|export\\s+\\*|export\\s+default\\s+${s}(?![A-Za-z0-9_$])|from\\s+\\S+\\s+import\\b|(?:pub(?:\\([^)]*\\))?\\s+)?use\\s+|(?:module\\.)?exports(?:\\.[A-Za-z0-9_$]+)?\\s*=)|\\brequire\\s*\\(`, fl);
   const defRes = [
+    `^#\\s*define\\s+${s}(?=\\s|$|\\()`,
     `^(?:export\\s+(?:default\\s+)?)?(?:declare\\s+)?(?:abstract\\s+)?(?:async\\s+)?(?:function\\s*\\*?|class|interface|type|(?:const\\s+)?enum|namespace)\\s+${s}(?=\\s|[<(={:;]|$)`,
     `^(?:export\\s+)?(?:declare\\s+)?(?:const|let|var)\\s+${s}\\s*(?::[^=]+)?=(?!=)`,
     `^(?:${mod}\\s+)+\\*?${s}\\s*(?:<[^>]*>)?\\s*\\(`,
