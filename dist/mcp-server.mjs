@@ -8137,7 +8137,39 @@ var escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 var buildSymbolRegexPattern = (sym) => `${/^[A-Za-z0-9_]/.test(sym) ? "\\b" : ""}${escapeRegExp(sym)}${/[A-Za-z0-9_]$/.test(sym) ? "\\b" : ""}`;
 var isTestFilePath = (rel) => TEST_PATH_RE.test(rel);
 var C_PREPROCESSOR_LINE_RE = /^#\s*(?:include|include_next|define|undef|if|ifdef|ifndef|elif|else|endif|pragma|error|warning|line)\b/;
-var isCommentLine = (t) => t.startsWith("//") || t.startsWith("/*") || t.startsWith("*") || t.startsWith("#") && !C_PREPROCESSOR_LINE_RE.test(t);
+var PREPROCESSOR_EXTS = /* @__PURE__ */ new Set([
+  ".c",
+  ".cc",
+  ".cpp",
+  ".cxx",
+  ".c++",
+  ".h",
+  ".hh",
+  ".hpp",
+  ".hxx",
+  ".h++",
+  ".m",
+  ".mm",
+  ".inl",
+  ".ipp",
+  ".tpp",
+  ".cs",
+  ".cu",
+  ".cuh",
+  ".swift",
+  ".glsl",
+  ".hlsl",
+  ".metal",
+  ".vert",
+  ".frag"
+]);
+var isCommentLine = (t, relPath) => {
+  if (t.startsWith("//") || t.startsWith("/*") || t.startsWith("*")) return true;
+  if (!t.startsWith("#")) return false;
+  if (!C_PREPROCESSOR_LINE_RE.test(t)) return true;
+  if (!relPath) return false;
+  return !PREPROCESSOR_EXTS.has(path6.posix.extname(relPath.replace(/\\/g, "/")).toLowerCase());
+};
 async function runWithConcurrency(items, concurrency, worker) {
   if (items.length === 0) return;
   let nextIdx = 0;
@@ -8172,7 +8204,7 @@ function createSymbolClassifier(symbol, caseSensitive = true) {
   const isCtrl = CTRL_KW_RE.test(symbol);
   return (rel, line) => {
     const t = line.trim();
-    if (!t || isCommentLine(t) || isTestFilePath(rel)) return "tests/comments";
+    if (!t || isCommentLine(t, rel) || isTestFilePath(rel)) return "tests/comments";
     if (impExpRe.test(t)) return "exports/imports";
     if (defRes.some((re) => re.test(t)) || !isCtrl && bareMethodRe.test(t)) return "definitions";
     if (C_EXTS.has(path6.posix.extname(rel).toLowerCase()) && !STMT_KW_RE.test(t) && cMethodRe.test(t)) return "definitions";
@@ -8745,7 +8777,7 @@ async function findReverseImporters(targetAbs, relTarget, cwd, searchRoot, searc
     for (const line of fm.lines) {
       if (!line.isMatch) continue;
       const t = line.text.trim();
-      if (!t || isCommentLine(t) || !IMPORT_LINE_RE.test(t)) continue;
+      if (!t || isCommentLine(t, fm.file) || !IMPORT_LINE_RE.test(t)) continue;
       const relSpecs = [...t.matchAll(/['"](\.[^'"]+)['"]/g)].map((m) => m[1]);
       if (relSpecs.length) {
         for (const sp of relSpecs) if (await resolveLocalImport(sp, fromDir, cwd) === targetAbs) {

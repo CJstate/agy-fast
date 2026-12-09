@@ -45,11 +45,20 @@ export const buildSymbolRegexPattern = (sym: string): string =>
 export const isTestFilePath = (rel: string): boolean => TEST_PATH_RE.test(rel);
 const C_PREPROCESSOR_LINE_RE =
   /^#\s*(?:include|include_next|define|undef|if|ifdef|ifndef|elif|else|endif|pragma|error|warning|line)\b/;
-export const isCommentLine = (t: string): boolean =>
-  t.startsWith("//") ||
-  t.startsWith("/*") ||
-  t.startsWith("*") ||
-  (t.startsWith("#") && !C_PREPROCESSOR_LINE_RE.test(t));
+const PREPROCESSOR_EXTS = new Set([
+  ".c", ".cc", ".cpp", ".cxx", ".c++",
+  ".h", ".hh", ".hpp", ".hxx", ".h++",
+  ".m", ".mm", ".inl", ".ipp", ".tpp",
+  ".cs", ".cu", ".cuh", ".swift",
+  ".glsl", ".hlsl", ".metal", ".vert", ".frag",
+]);
+export const isCommentLine = (t: string, relPath?: string): boolean => {
+  if (t.startsWith("//") || t.startsWith("/*") || t.startsWith("*")) return true;
+  if (!t.startsWith("#")) return false;
+  if (!C_PREPROCESSOR_LINE_RE.test(t)) return true;
+  if (!relPath) return false;
+  return !PREPROCESSOR_EXTS.has(path.posix.extname(relPath.replace(/\\/g, "/")).toLowerCase());
+};
 
 async function runWithConcurrency<T>(
   items: readonly T[],
@@ -91,7 +100,7 @@ export function createSymbolClassifier(symbol: string, caseSensitive = true): (r
 
   return (rel, line) => {
     const t = line.trim();
-    if (!t || isCommentLine(t) || isTestFilePath(rel)) return "tests/comments";
+    if (!t || isCommentLine(t, rel) || isTestFilePath(rel)) return "tests/comments";
     if (impExpRe.test(t)) return "exports/imports";
     if (defRes.some((re) => re.test(t)) || (!isCtrl && bareMethodRe.test(t))) return "definitions";
     if (C_EXTS.has(path.posix.extname(rel).toLowerCase()) && !STMT_KW_RE.test(t) && cMethodRe.test(t)) return "definitions";
@@ -762,7 +771,7 @@ async function findReverseImporters(
     for (const line of fm.lines) {
       if (!line.isMatch) continue;
       const t = line.text.trim();
-      if (!t || isCommentLine(t) || !IMPORT_LINE_RE.test(t)) continue;
+      if (!t || isCommentLine(t, fm.file) || !IMPORT_LINE_RE.test(t)) continue;
       const relSpecs = [...t.matchAll(/['"](\.[^'"]+)['"]/g)].map((m) => m[1]!);
       if (relSpecs.length) {
         for (const sp of relSpecs) if ((await resolveLocalImport(sp, fromDir, cwd)) === targetAbs) { importers.add(fm.file); return; }
